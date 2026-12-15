@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Hanya izinkan koneksi ke situs ini sendiri: memblokir laporan statistik bawaan MediaPipe ke server Google. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<title>Pas Foto: bikin pas foto merah/biru dari selfie</title>
+<meta name="description" content="Bikin pas foto 2×3, 3×4, 4×6, dan foto visa dari selfie. Background otomatis diganti merah, biru, atau putih, lalu disusun di kertas 4R/A4 siap cetak. Diproses di browser, foto tidak di-upload.">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="ikon/ikon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="ikon/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+<link rel="modulepreload" href="vendor/mediapipe/vision_bundle.mjs">
+<style>
+:root{
+  --bg:#f3f4f8; --kartu:#fff; --tinta:#14213d; --redup:#5f6b80; --garis:#e1e5ee; --lembut:#eef1f7;
+  --biru:#1f5fbf; --biru-muda:#e6eefb; --merah:#d1121b; --merah-muda:#fdecec; --hijau:#0f7b4f; --hijau-muda:#e3f5ec; --kuning:#9a6200; --kuning-muda:#fff4dc;
+  --bayang:0 1px 2px rgba(20,33,61,.06),0 14px 36px -20px rgba(20,33,61,.4);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tinta);font:400 16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--biru);outline-offset:2px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 20px}
+@media (max-width:480px){.wrap{padding:0 14px}}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+header.atas{background:var(--tinta);color:#fff;padding-top:env(safe-area-inset-top)}
+.atas .wrap{display:flex;align-items:center;gap:12px;height:62px}
+.merek{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:#fff;text-decoration:none;letter-spacing:-.01em}
+.merek img{width:30px;height:30px;border-radius:8px}
+.privasi{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:#c9d6f0;background:rgba(255,255,255,.08);border-radius:99px;padding:6px 12px}
+.privasi svg{width:15px;height:15px}
+@media (max-width:520px){.privasi span{display:none}.privasi{padding:7px}}
+.tbl-atas{background:rgba(255,255,255,.1);border:0;border-radius:10px;padding:8px 12px;color:#fff;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:7px}
+.tbl-atas:hover{background:rgba(255,255,255,.18)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--garis);background:var(--kartu);color:var(--tinta);border-radius:12px;padding:10px 16px;font-weight:700;font-size:15px;white-space:nowrap;text-decoration:none}
+.btn:hover{border-color:var(--tinta)}
+.btn.utama{background:var(--biru);border-color:var(--biru);color:#fff}
+.btn.utama:hover{filter:brightness(1.08)}
+.btn.besar{padding:14px 22px;font-size:17px;border-radius:14px}
+.btn.kecil{padding:7px 11px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:default;filter:none}
+.btn[aria-pressed="true"]{background:var(--tinta);border-color:var(--tinta);color:#fff}
+
+/* ---------- awal ---------- */
+.awal{padding:44px 0 60px}
+.awal-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center}
+@media (max-width:860px){.awal-grid{grid-template-columns:minmax(0,1fr)}.contoh{order:-1}}
+.awal h1{font-size:clamp(30px,4.6vw,48px);line-height:1.08;letter-spacing:-.03em;margin:0}
+.awal h1 em{font-style:normal;color:var(--merah)}
+.awal h1 em.b{color:var(--biru)}
+.awal .lead{font-size:18px;color:var(--redup);margin:14px 0 24px;max-width:34em}
+.drop{border:2px dashed #b9c3d8;border-radius:20px;background:var(--kartu);padding:26px;text-align:center;transition:.15s}
+.drop.aktif{border-color:var(--biru);background:var(--biru-muda)}
+.drop p{margin:10px 0 0;color:var(--redup);font-size:14px}
+.drop .aksi{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:22px;padding:0;list-style:none}
+.tips li{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--redup)}
+.tips b{color:var(--tinta);display:block;font-size:15px}
+.tips svg{color:var(--biru);margin-top:3px}
+.contoh{display:flex;justify-content:center;gap:14px;align-items:flex-end}
+.contoh figure{margin:0;text-align:center;font-size:13px;font-weight:700;color:var(--redup)}
+.contoh .fx{border-radius:6px;box-shadow:var(--bayang);position:relative;overflow:hidden;border:4px solid #fff}
+.contoh .fx svg{display:block;width:100%;height:100%}
+.ukuran-info{margin-top:44px}
+.ukuran-info h2{font-size:22px;margin:0 0 12px}
+.tabel-ukuran{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tabel-ukuran div{background:var(--kartu);border:1px solid var(--garis);border-radius:14px;padding:12px 14px}
+.tabel-ukuran b{display:block}
+.tabel-ukuran span{font-size:14px;color:var(--redup)}
+
+/* ---------- editor ---------- */
+.editor{padding:20px 0 50px}
+.ed-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+@media (max-width:900px){.ed-grid{grid-template-columns:minmax(0,1fr)}}
+.kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:18px;box-shadow:var(--bayang)}
+.panggung-k{padding:14px;position:sticky;top:12px}
+@media (max-width:900px){.panggung-k{position:static}}
+.tab{display:flex;gap:4px;background:var(--lembut);border-radius:12px;padding:4px;margin-bottom:12px}
+.tab button{flex:1;border:0;background:none;border-radius:9px;padding:9px 10px;font-weight:800;font-size:15px;color:var(--redup);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.tab button[aria-selected="true"]{background:var(--kartu);color:var(--tinta);box-shadow:0 1px 3px rgba(20,33,61,.15)}
+.panggung{position:relative;background:repeating-conic-gradient(#e9ecf3 0 25%,#f6f7fb 0 50%) 0 0/20px 20px;border-radius:12px;display:flex;align-items:center;justify-content:center;height:min(62vh,600px);min-height:340px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.panggung .bingkai{position:relative;box-shadow:0 10px 40px -10px rgba(20,33,61,.45);background:#fff}
+.panggung canvas{display:block;width:100%;height:100%}
+.panggung #cvPanduan{position:absolute;inset:0;pointer-events:none}
+.panggung.geser{cursor:grab}
+.panggung.geser:active{cursor:grabbing}
+.panggung.kuas{cursor:none}
+.label-ukuran{position:absolute;left:12px;top:12px;background:rgba(20,33,61,.82);color:#fff;font-weight:800;font-size:13px;border-radius:8px;padding:4px 9px;pointer-events:none}
+.kualitas{position:absolute;right:12px;top:12px;font-weight:800;font-size:12px;border-radius:8px;padding:4px 9px;pointer-events:none}
+.kualitas.baik{background:var(--hijau-muda);color:var(--hijau)}
+.kualitas.cukup{background:var(--kuning-muda);color:var(--kuning)}
+.kualitas.rendah{background:var(--merah-muda);color:var(--merah)}
+.alat-bawah{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.petunjuk{font-size:13px;color:var(--redup);text-align:center;margin:8px 0 0}
+
+.panel{display:grid;gap:12px}
+.bag{padding:16px 16px 18px}
+.bag h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bag h3 small{font-size:13px;color:var(--redup);font-weight:600}
+.chip-grup{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.5px solid var(--garis);background:var(--kartu);border-radius:11px;padding:7px 11px;font-size:14px;font-weight:700;text-align:left;line-height:1.2}
+.chip small{display:block;font-weight:600;color:var(--redup);font-size:11.5px}
+.chip:hover{border-color:var(--tinta)}
+.chip[aria-pressed="true"]{border-color:var(--biru);background:var(--biru-muda);box-shadow:inset 0 0 0 1px var(--biru)}
+.warna-grup{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.warna{width:44px;height:44px;border-radius:12px;border:2px solid var(--garis);position:relative;padding:0}
+.warna[aria-pressed="true"]{border-color:var(--tinta);box-shadow:0 0 0 3px var(--kartu) inset}
+.warna[aria-pressed="true"]::after{content:"";position:absolute;inset:-6px;border:2px solid var(--tinta);border-radius:15px}
+.warna-kustom{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--redup)}
+.warna-kustom input{width:44px;height:44px;border:2px solid var(--garis);border-radius:12px;padding:2px;background:var(--kartu)}
+.warna-nama{font-size:13px;color:var(--redup);margin-top:8px}
+.slider{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;align-items:center;gap:10px;margin:8px 0;font-size:14px;font-weight:700}
+.slider output{text-align:right;color:var(--redup);font-variant-numeric:tabular-nums;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--biru)}
+.cek{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;margin-top:10px;cursor:pointer}
+.cek input{width:18px;height:18px;accent-color:var(--biru)}
+.baris{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ket{font-size:13px;color:var(--redup);margin:8px 0 0}
+.peringatan{background:var(--kuning-muda);color:var(--kuning);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600}
+.galat{background:var(--merah-muda);color:var(--merah);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600}
+.kustom-in{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;font-weight:700}
+.kustom-in input{width:76px;border:1.5px solid var(--garis);border-radius:10px;padding:7px 9px;font-weight:700}
+.lanjut{display:flex;gap:10px}
+.lanjut .btn{flex:1}
+
+/* cetak */
+.lembar-wrap{display:flex;gap:16px;overflow-x:auto;padding:16px;justify-content:center;align-items:flex-start;background:var(--lembut);border-radius:12px;min-height:340px}
+.lembar-wrap canvas{background:#fff;box-shadow:0 8px 30px -10px rgba(20,33,61,.4);max-height:58vh;width:auto;max-width:100%}
+.jumlah{display:grid;gap:8px}
+.jumlah label{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;gap:10px;font-size:14px;font-weight:700}
+.jumlah label small{display:block;font-weight:600;color:var(--redup);font-size:12px}
+.stepper{display:flex;align-items:center;border:1.5px solid var(--garis);border-radius:10px;overflow:hidden}
+.stepper button{border:0;background:none;width:34px;height:34px;font-weight:800;font-size:17px;color:var(--redup);flex:none}
+.stepper button:hover{background:var(--lembut);color:var(--tinta)}
+.stepper input{width:100%;min-width:0;border:0;text-align:center;font-weight:800;font-size:15px;background:none;-moz-appearance:textfield;appearance:textfield}
+.stepper input::-webkit-inner-spin-button{-webkit-appearance:none}
+.pilih{width:100%;border:1.5px solid var(--garis);background:var(--kartu);border-radius:11px;padding:9px 11px;font-weight:700;font-size:15px}
+.ringkas{font-size:14px;color:var(--redup);margin:10px 0 0}
+.ringkas b{color:var(--tinta)}
+.unduh-grid{display:grid;gap:8px}
+
+/* proses */
+.proses{position:fixed;inset:0;background:rgba(243,244,248,.86);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:40}
+.proses .kotak{background:var(--kartu);border-radius:18px;box-shadow:var(--bayang);padding:24px 26px;display:flex;gap:16px;align-items:center;max-width:min(420px,calc(100vw - 32px))}
+.putar{width:34px;height:34px;border-radius:50%;border:4px solid var(--biru-muda);border-top-color:var(--biru);animation:putar .8s linear infinite;flex:none}
+@keyframes putar{to{transform:rotate(360deg)}}
+.proses b{display:block;font-size:16px}
+.proses span{font-size:14px;color:var(--redup)}
+
+/* kamera */
+dialog{border:0;padding:0;border-radius:20px;background:#0b1222;color:#fff;width:min(640px,calc(100vw - 20px));max-height:calc(100dvh - 20px);overflow:hidden}
+dialog::backdrop{background:rgba(5,10,20,.7)}
+.kam{position:relative;background:#000;aspect-ratio:3/4;max-height:70dvh;margin:0 auto}
+.kam video{width:100%;height:100%;object-fit:cover;display:block}
+.kam video.cermin{transform:scaleX(-1)}
+.kam svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.kam .hitung{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;text-shadow:0 4px 20px rgba(0,0,0,.5)}
+.kam-aksi{display:flex;gap:10px;justify-content:center;align-items:center;padding:14px;flex-wrap:wrap}
+.kam-aksi .btn{background:rgba(255,255,255,.1);border-color:transparent;color:#fff}
+.kam-aksi .btn.utama{background:#fff;color:#0b1222}
+.kam-pesan{padding:0 16px 12px;text-align:center;font-size:14px;color:#b5c2dc;margin:0}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--tinta);color:#fff;padding:11px 16px;border-radius:12px;font-weight:600;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:calc(100vw - 32px);text-align:center}
+.toast.tampil{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{border-top:1px solid var(--garis);padding:22px 0 calc(30px + env(safe-area-inset-bottom));color:var(--redup);font-size:14px}
+footer p{margin:4px 0}
+footer a{color:inherit}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:2s!important}}
+</style>
+</head>
+<body>
+<header class="atas">
+  <div class="wrap">
+    <a class="merek" href="./"><img src="ikon/ikon.svg" alt="" width="30" height="30">Pas Foto</a>
+    <span class="privasi" title="Foto diproses di perangkatmu, tidak di-upload ke server mana pun"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Foto tidak di-upload</span></span>
+    <button class="tbl-atas" id="bFotoBaru" type="button" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Foto baru</button>
+  </div>
+</header>
+
+<main>
+  <!-- ========== AWAL ========== -->
+  <section class="awal" id="vAwal">
+    <div class="wrap">
+      <div class="awal-grid">
+        <div>
+          <h1>Pas foto <em>merah</em> & <em class="b">biru</em> dari selfie, siap cetak.</h1>
+          <p class="lead">Background diganti otomatis oleh AI, ukuran dipotong pas (2×3, 3×4, 4×6, visa), lalu disusun di kertas 4R atau A4. Semua diproses di HP/laptopmu.</p>
+          <div class="drop" id="drop">
+            <div class="aksi">
+              <button class="btn utama besar" id="bPilih" type="button"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5L5 20"/></svg>Pilih foto</button>
+              <button class="btn besar" id="bKamera" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>Pakai kamera</button>
+            </div>
+            <p>atau tarik foto ke sini · JPG, PNG, WebP</p>
+            <input type="file" id="inFile" accept="image/*" hidden>
+          </div>
+          <ul class="tips">
+            <li><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><div><b>Cahaya rata</b>Menghadap jendela, hindari bayangan di wajah.</div></li>
+            <li><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8h6"/></svg><div><b>Dinding polos</b>Latar yang polos bikin tepi rambut lebih rapi.</div></li>
+            <li><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg><div><b>Tegak & sampai dada</b>Wajah lurus ke kamera, bahu kelihatan.</div></li>
+          </ul>
+        </div>
+        <div class="contoh" aria-hidden="true">
+          <figure><div class="fx" style="width:150px;height:200px"><svg viewBox="0 0 30 40"><rect width="30" height="40" fill="#d1121b"/><ellipse cx="15" cy="15" rx="6.2" ry="7.6" fill="#f2c9a4"/><path d="M8.6 14c-.6-6 3-9 6.4-9s7.2 2.6 6.6 9c-.6-3-2.6-4.4-6.6-4.6-4 .2-5.8 1.6-6.4 4.6z" fill="#2b211c"/><path d="M2 40c.5-9 6-12 13-12s12.5 3 13 12z" fill="#22304f"/><path d="M12 28h6l-3 6z" fill="#fff"/></svg></div>3×4 merah</figure>
+          <figure><div class="fx" style="width:118px;height:177px"><svg viewBox="0 0 40 60"><rect width="40" height="60" fill="#1f5fbf"/><ellipse cx="20" cy="20" rx="8" ry="9.8" fill="#e8b98f"/><path d="M11.5 19c-.6-8 4-12 8.5-12s9.4 3.6 8.6 12c-.8-4-3.4-6-8.6-6.2-5.2.2-7.7 2.2-8.5 6.2z" fill="#1d1612"/><path d="M2 60c.6-15 8-20 18-20s17.4 5 18 20z" fill="#f2f2f2"/></svg></div>4×6 biru</figure>
+        </div>
+      </div>
+      <div class="ukuran-info">
+        <h2>Ukuran yang tersedia</h2>
+        <div class="tabel-ukuran">
+          <div><b>2×3 cm</b><span>Kartu pelajar, KTM, ijazah, rapor</span></div>
+          <div><b>3×4 cm</b><span>Lamaran kerja, CPNS, SKCK, ijazah</span></div>
+          <div><b>4×6 cm</b><span>Ijazah, legalisir, berkas resmi</span></div>
+          <div><b>3,5×4,5 cm</b><span>Visa Schengen/Jepang/Korea dan standar ICAO</span></div>
+          <div><b>5×5 cm (2×2 inci)</b><span>Visa Amerika Serikat</span></div>
+          <div><b>Ukuran bebas</b><span>Isi sendiri lebar × tinggi dalam mm</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== EDITOR ========== -->
+  <section class="editor" id="vEditor" hidden>
+    <div class="wrap ed-grid">
+      <div class="kartu panggung-k">
+        <div class="tab" role="tablist">
+          <button role="tab" id="tEdit" aria-selected="true" aria-controls="pEdit"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit</button>
+          <button role="tab" id="tCetak" aria-selected="false" aria-controls="pCetak"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7"/></svg>Unduh & cetak</button>
+        </div>
+        <div id="lihatEdit">
+          <div class="panggung geser" id="panggung">
+            <div class="bingkai" id="bingkai"><canvas id="cvPratinjau"></canvas><canvas id="cvPanduan"></canvas></div>
+            <span class="label-ukuran" id="labelUkuran"></span>
+            <span class="kualitas" id="labelKualitas" hidden></span>
+          </div>
+          <div class="alat-bawah">
+            <button class="btn kecil" id="bZoomKeluar" type="button" aria-label="Perkecil"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></svg></button>
+            <button class="btn kecil" id="bZoomMasuk" type="button" aria-label="Perbesar"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6M11 8v6"/></svg></button>
+            <button class="btn kecil" id="bOtomatis" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="11" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/></svg>Atur otomatis</button>
+            <button class="btn kecil" id="bPanduan" type="button" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Panduan</button>
+            <button class="btn kecil" id="bBanding" type="button" title="Tahan untuk melihat foto asli"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M5 7l-3 5 3 5M19 7l3 5-3 5"/></svg>Tahan: asli</button>
+          </div>
+          <p class="petunjuk" id="petunjuk">Geser foto untuk mengatur posisi · scroll/cubit untuk zoom</p>
+        </div>
+        <div id="lihatCetak" hidden>
+          <div class="lembar-wrap" id="lembarWrap"></div>
+          <p class="ringkas" id="ringkasLembar"></p>
+        </div>
+      </div>
+
+      <div class="panel" id="pEdit" role="tabpanel">
+        <div class="kartu bag" id="bagPesan" hidden></div>
+        <div class="kartu bag">
+          <h3>Ukuran</h3>
+          <div class="chip-grup" id="pilihUkuran"></div>
+          <div class="kustom-in" id="kustomIn" hidden>
+            <input type="number" id="kLebar" min="10" max="150" step="1" aria-label="Lebar (mm)"> ×
+            <input type="number" id="kTinggi" min="10" max="200" step="1" aria-label="Tinggi (mm)"> mm
+          </div>
+        </div>
+        <div class="kartu bag">
+          <h3>Warna background</h3>
+          <div class="warna-grup" id="pilihWarna"></div>
+          <div class="warna-nama" id="namaWarna"></div>
+        </div>
+        <div class="kartu bag">
+          <h3>Posisi <small>atau geser langsung di foto</small></h3>
+          <div class="slider"><label for="sZoom">Zoom</label><input type="range" id="sZoom" min="0.5" max="2.5" step="0.01"><output id="oZoom"></output></div>
+          <div class="slider"><label for="sRotasi">Kemiringan</label><input type="range" id="sRotasi" min="-20" max="20" step="0.5"><output id="oRotasi"></output></div>
+          <label class="cek"><input type="checkbox" id="cLurus" checked>Luruskan wajah otomatis</label>
+        </div>
+        <div class="kartu bag">
+          <h3>Tepi & kuas</h3>
+          <div class="slider"><label for="sTepi">Geser tepi</label><input type="range" id="sTepi" min="-1" max="1" step="0.05"><output id="oTepi"></output></div>
+          <div class="slider"><label for="sLembut">Kelembutan</label><input type="range" id="sLembut" min="0" max="1" step="0.05"><output id="oLembut"></output></div>
+          <div class="baris" style="margin-top:10px">
+            <button class="btn kecil" id="bKuasHapus" type="button" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="m7 21-4-4L15 5l4 4L7 21zM14 21h7"/></svg>Kuas hapus</button>
+            <button class="btn kecil" id="bKuasBalik" type="button" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9.06 11.9 17.1 3.86a2.12 2.12 0 0 1 3 3l-8.04 8.04M7.07 14.94C5.4 14.94 4 16.3 4 18c0 1.3-1.33 2-2 2 .9 1.2 2.4 2 4 2 2.2 0 4-1.8 4-4 0-1.7-1.3-3.06-2.93-3.06z"/></svg>Kuas kembalikan</button>
+            <button class="btn kecil" id="bUndo" type="button" disabled aria-label="Urungkan"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg></button>
+          </div>
+          <div class="slider" id="ukuranKuas" hidden><label for="sKuas">Besar kuas</label><input type="range" id="sKuas" min="6" max="80" step="1"><output id="oKuas"></output></div>
+          <p class="ket">Kuas hapus: buang sisa background. Kuas kembalikan: munculkan lagi rambut/bahu yang terpotong.</p>
+        </div>
+        <div class="kartu bag">
+          <h3>Warna foto</h3>
+          <div class="slider"><label for="sTerang">Kecerahan</label><input type="range" id="sTerang" min="-60" max="60" step="1"><output id="oTerang"></output></div>
+          <div class="slider"><label for="sKontras">Kontras</label><input type="range" id="sKontras" min="-60" max="60" step="1"><output id="oKontras"></output></div>
+          <div class="slider"><label for="sJenuh">Saturasi</label><input type="range" id="sJenuh" min="-60" max="60" step="1"><output id="oJenuh"></output></div>
+          <div class="slider"><label for="sHangat">Kehangatan</label><input type="range" id="sHangat" min="-60" max="60" step="1"><output id="oHangat"></output></div>
+          <button class="btn kecil" id="bResetWarna" type="button">Reset warna</button>
+        </div>
+        <div class="kartu bag">
+          <h3>Model AI</h3>
+          <div class="chip-grup" id="pilihModel">
+            <button class="chip" type="button" data-v="standar">Standar<small>cepat · 0,25 MB</small></button>
+            <button class="chip" type="button" data-v="akurat">Akurat<small>rambut & telinga · 16 MB</small></button>
+          </div>
+          <p class="ket">Kalau ada bagian kepala/bahu yang terpotong, coba model Akurat.</p>
+        </div>
+        <div class="lanjut"><button class="btn utama besar" id="bKeCetak" type="button">Lanjut: unduh & cetak<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+      </div>
+
+      <div class="panel" id="pCetak" role="tabpanel" hidden>
+        <div class="kartu bag">
+          <h3>Unduh foto satuan</h3>
+          <label class="ket" for="pilihTarget" style="display:block;margin:0 0 6px;font-weight:700;color:var(--tinta)">Batas ukuran file (untuk upload online)</label>
+          <select class="pilih" id="pilihTarget">
+            <option value="0">Tanpa batas (kualitas terbaik)</option>
+            <option value="100">Maks. 100 KB</option>
+            <option value="200">Maks. 200 KB (umum untuk SSCASN/CPNS)</option>
+            <option value="300">Maks. 300 KB</option>
+            <option value="500">Maks. 500 KB</option>
+            <option value="1000">Maks. 1 MB</option>
+          </select>
+          <div class="unduh-grid" style="margin-top:10px">
+            <button class="btn utama" id="bUnduhJpg" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span>Unduh JPG</span></button>
+            <button class="btn kecil" id="bUnduhPng" type="button">Unduh PNG tanpa background</button>
+          </div>
+          <p class="ket" id="infoSatuan"></p>
+        </div>
+        <div class="kartu bag">
+          <h3>Lembar cetak</h3>
+          <label class="ket" for="pilihKertas" style="display:block;margin:0 0 6px;font-weight:700;color:var(--tinta)">Kertas</label>
+          <select class="pilih" id="pilihKertas"></select>
+          <div class="chip-grup" id="modeLembar" style="margin-top:12px">
+            <button class="chip" type="button" data-v="penuh">Penuhi 1 lembar</button>
+            <button class="chip" type="button" data-v="campur">Atur jumlah per ukuran</button>
+          </div>
+          <div class="jumlah" id="jumlahUkuran" style="margin-top:12px" hidden></div>
+          <label class="cek"><input type="checkbox" id="cGaris" checked>Garis bantu potong</label>
+          <div class="unduh-grid" style="margin-top:12px">
+            <button class="btn utama" id="bUnduhLembar" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Unduh lembar (JPG)</button>
+            <button class="btn" id="bUnduhPdf" type="button">Unduh PDF</button>
+            <button class="btn" id="bCetakLangsung" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7"/></svg>Cetak langsung</button>
+          </div>
+          <p class="ket">Di tukang cetak atau printer, pilih ukuran kertas yang sama dan skala <b>100% / ukuran sebenarnya</b> (jangan "fit to page") supaya ukurannya tepat.</p>
+        </div>
+        <div class="lanjut"><button class="btn besar" id="bKeEdit" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Kembali edit</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Pemisahan background memakai model AI <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter" rel="noopener">MediaPipe</a> (Google, Apache-2.0) yang berjalan di perangkatmu. Foto tidak dikirim ke server mana pun, dan laporan statistik bawaan MediaPipe diblokir.</p>
+    <p>Selalu cek lagi aturan pas foto dari instansi tujuan (ukuran, warna latar, pakaian).</p>
+  </div>
+</footer>
+
+<div class="proses" id="proses" hidden><div class="kotak"><div class="putar"></div><div><b id="prosesJudul">Memproses…</b><span id="prosesKet"></span></div></div></div>
+
+<dialog id="dKamera" aria-label="Kamera">
+  <div class="kam">
+    <video id="video" playsinline muted autoplay class="cermin"></video>
+    <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><mask id="lubang"><rect width="300" height="400" fill="#fff"/><ellipse cx="150" cy="160" rx="78" ry="100" fill="#000"/></mask></defs><rect width="300" height="400" fill="rgba(0,0,0,.35)" mask="url(#lubang)"/><ellipse cx="150" cy="160" rx="78" ry="100" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 6"/></svg>
+    <div class="hitung" id="hitungMundur" hidden></div>
+  </div>
+  <p class="kam-pesan" id="kamPesan">Masukkan wajah ke dalam oval, bahu kelihatan, lalu tekan Ambil.</p>
+  <div class="kam-aksi">
+    <button class="btn" id="bKamTutup" type="button">Batal</button>
+    <button class="btn utama besar" id="bKamAmbil" type="button"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>Ambil</button>
+    <button class="btn" id="bKamTimer" type="button" aria-pressed="false">Timer 3 dtk</button>
+    <button class="btn" id="bKamBalik" type="button" aria-label="Ganti kamera"><svg class="i" viewBox="0 0 24 24"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><path d="m15 13-3 3-3-3M12 10v6"/></svg></button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
