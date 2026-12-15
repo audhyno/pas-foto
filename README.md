@@ -2,6 +2,8 @@
 
 Bikin pas foto dari selfie atau foto biasa, langsung di browser. Background diganti otomatis (merah, biru, putih, dll.), kepala diposisikan sesuai ukuran, lalu bisa diunduh satuan atau disusun jadi lembar cetak 4R/A4.
 
+**Demo:** https://pas-foto-dun.vercel.app (Vercel)
+
 Foto **tidak diunggah ke server mana pun**. Pemisahan background memakai model AI yang berjalan di perangkatmu.
 
 ## Fitur
